@@ -23,6 +23,18 @@ class RolePermission(Base):
     permission_id: Mapped[int] = mapped_column(ID_TYPE, ForeignKey("permissoes.id", ondelete="CASCADE"), primary_key=True)
 
 
+class UserClient(Base):
+    __tablename__ = "usuarios_clientes"
+    user_id: Mapped[int] = mapped_column(ID_TYPE, ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    client_id: Mapped[int] = mapped_column(ID_TYPE, ForeignKey("clientes.id", ondelete="CASCADE"), primary_key=True)
+
+
+class UserProject(Base):
+    __tablename__ = "usuarios_projetos"
+    user_id: Mapped[int] = mapped_column(ID_TYPE, ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    project_id: Mapped[int] = mapped_column(ID_TYPE, ForeignKey("projetos.id", ondelete="CASCADE"), primary_key=True)
+
+
 class User(Base):
     __tablename__ = "usuarios"
     id: Mapped[int] = mapped_column(ID_TYPE, primary_key=True, autoincrement=True)
@@ -35,10 +47,20 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column("criado_em", DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column("atualizado_em", DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     roles: Mapped[list["Role"]] = relationship(secondary="usuarios_perfis", back_populates="users", lazy="selectin")
+    assigned_clients: Mapped[list["Client"]] = relationship(secondary="usuarios_clientes", back_populates="assigned_users", lazy="selectin")
+    assigned_projects: Mapped[list["Project"]] = relationship(secondary="usuarios_projetos", back_populates="assigned_users", lazy="selectin")
 
     @property
     def permission_codes(self) -> set[str]:
         return {permission.code for role in self.roles for permission in role.permissions}
+
+    @property
+    def is_administrator(self) -> bool:
+        return any(role.code == "administrador" for role in self.roles)
+
+    @property
+    def is_implantador(self) -> bool:
+        return any(role.code == "implantador" for role in self.roles)
 
 
 class Role(Base):

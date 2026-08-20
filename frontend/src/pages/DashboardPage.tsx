@@ -1,10 +1,11 @@
-import { Bell, BookOpenCheck, CalendarDays, CheckCircle2, ChevronDown, CircleUserRound, ClipboardList, Clock3, FolderKanban, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Users, X } from 'lucide-react'
+import { Bell, BookOpenCheck, CalendarDays, CheckCircle2, ChevronDown, CircleUserRound, ClipboardList, Clock3, FolderKanban, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, UserCog, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import type { User } from '../types'
 import { TasksPage } from './TasksPage'
 import { ClientsPage } from './ClientsPage'
 import { ProjectsPage } from './ProjectsPage'
 import { DiariesPage } from './DiariesPage'
+import { UsersPage } from './UsersPage'
 
 type Props = { user: User; onLogout: () => void }
 
@@ -18,8 +19,9 @@ const indicators = [
 export function DashboardPage({ user, onLogout }: Props) {
   const [mobileMenu, setMobileMenu] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
-  const [activePage, setActivePage] = useState<'dashboard' | 'diaries' | 'tasks' | 'projects' | 'clients'>('dashboard')
+  const [activePage, setActivePage] = useState<'dashboard' | 'diaries' | 'tasks' | 'projects' | 'clients' | 'users'>('dashboard')
   const role = user.roles[0]?.name || 'Usuário'
+  const isAdmin = user.roles.some((item) => item.code === 'administrador')
 
   return (
     <div className="app-shell">
@@ -32,6 +34,7 @@ export function DashboardPage({ user, onLogout }: Props) {
           <button className={activePage === 'tasks' ? 'active' : ''} onClick={() => { setActivePage('tasks'); setMobileMenu(false) }}><ClipboardList size={19} />Tarefas</button>
           <button className={activePage === 'projects' ? 'active' : ''} onClick={() => { setActivePage('projects'); setMobileMenu(false) }}><FolderKanban size={19} />Projetos</button>
           <button className={activePage === 'clients' ? 'active' : ''} onClick={() => { setActivePage('clients'); setMobileMenu(false) }}><Users size={19} />Clientes</button>
+          {isAdmin && <button className={activePage === 'users' ? 'active' : ''} onClick={() => { setActivePage('users'); setMobileMenu(false) }}><UserCog size={19} />Usuários</button>}
         </nav>
         <nav className="sidebar-bottom">
           <button><Settings size={19} />Configurações</button>
@@ -57,7 +60,7 @@ export function DashboardPage({ user, onLogout }: Props) {
         </header>
 
         <main className="dashboard-content">
-          {activePage === 'diaries' ? <DiariesPage currentUser={user} /> : activePage === 'tasks' ? <TasksPage /> : activePage === 'clients' ? <ClientsPage onOpenProjects={() => setActivePage('projects')} /> : activePage === 'projects' ? <ProjectsPage onOpenClients={() => setActivePage('clients')} /> : <>
+          {activePage === 'diaries' ? <DiariesPage currentUser={user} /> : activePage === 'tasks' ? <TasksPage /> : activePage === 'clients' ? <ClientsPage onOpenProjects={() => setActivePage('projects')} /> : activePage === 'projects' ? <ProjectsPage onOpenClients={() => setActivePage('clients')} /> : activePage === 'users' && isAdmin ? <UsersPage /> : <>
           <div className="page-heading">
             <div><span className="eyebrow">Visão geral</span><h1>Bom dia, {user.name.split(' ')[0]}.</h1><p>Acompanhe o andamento da implantação e os próximos compromissos.</p></div>
             <button className="primary-button compact" onClick={() => setActivePage('diaries')}><Plus size={18} />Novo diário</button>

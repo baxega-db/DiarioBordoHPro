@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_permissions
+from app.api.deps import require_permissions, scope_clients
 from app.db.session import get_db
 from app.models.identity import AuditLog, User
 from app.models.operations import Client, ClientContact
@@ -12,8 +12,9 @@ router = APIRouter()
 OPEN_TASK_STATUSES = {"aberta", "em_andamento", "aguardando", "bloqueada"}
 
 
-def get_client_or_404(db: Session, client_id: int) -> Client:
-    client = db.scalar(select(Client).where(Client.id == client_id).execution_options(populate_existing=True))
+def get_client_or_404(db: Session, client_id: int, current_user: User) -> Client:
+    query = scope_clients(select(Client).where(Client.id == client_id), current_user)
+    client = db.scalar(query.execution_options(populate_existing=True))
     if client is None:
         raise HTTPException(status_code=404, detail="Cliente não encontrado")
     return client
@@ -28,8 +29,8 @@ def serialize_client(client: Client) -> ClientResponse:
 
 
 @router.get("", response_model=list[ClientResponse])
-def list_clients(search: str | None = Query(default=None, max_length=120), include_inactive: bool = False, db: Session = Depends(get_db), _: User = Depends(require_permissions("clients.read"))):
-    query = select(Client).order_by(Client.name)
+def list_clients(search: str | None = Query(default=None, max_length=120), include_inactive: bool = False, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("clients.read"))):
+    query = scope_clients(select(Client), current_user).order_by(Client.name)
     if not include_inactive:
         query = query.where(Client.is_active.is_(True))
     if search:
@@ -39,8 +40,8 @@ def list_clients(search: str | None = Query(default=None, max_length=120), inclu
 
 
 @router.get("/{client_id}", response_model=ClientResponse)
-def get_client(client_id: int, db: Session = Depends(get_db), _: User = Depends(require_permissions("clients.read"))):
-    return serialize_client(get_client_or_404(db, client_id))
+def get_client(client_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("clients.read"))):
+    return serialize_client(get_client_or_404(db, client_id, current_user))
 
 
 @router.post("", response_model=ClientResponse, status_code=status.HTTP_201_CREATED)
@@ -54,12 +55,12 @@ def create_client(payload: ClientCreate, request: Request, db: Session = Depends
     db.add(client); db.flush()
     db.add(AuditLog(user_id=current_user.id, action="clients.create", entity="clientes", record_id=str(client.id), new_values={"name": client.name, "document": document}, ip_address=request.client.host if request.client else None))
     client_id = client.id; db.commit()
-    return serialize_client(get_client_or_404(db, client_id))
+    return serialize_client(get_client_or_404(db, client_id, current_user))
 
 
 @router.patch("/{client_id}", response_model=ClientResponse)
 def update_client(client_id: int, payload: ClientUpdate, request: Request, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("clients.manage"))):
-    client = get_client_or_404(db, client_id)
+    client = get_client_or_404(db, client_id, current_user)
     data = payload.model_dump(exclude_unset=True)
     if "document" in data and data["document"]:
         data["document"] = data["document"].strip()
@@ -73,18 +74,18 @@ def update_client(client_id: int, payload: ClientUpdate, request: Request, db: S
         setattr(client, key, value)
     db.add(AuditLog(user_id=current_user.id, action="clients.update", entity="clientes", record_id=str(client.id), new_values={key: str(value) if value is not None else None for key, value in data.items()}, ip_address=request.client.host if request.client else None))
     db.commit()
-    return serialize_client(get_client_or_404(db, client.id))
+    return serialize_client(get_client_or_404(db, client.id, current_user))
 
 
 @router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
 def deactivate_client(client_id: int, request: Request, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("clients.manage"))):
-    client = get_client_or_404(db, client_id); client.is_active = False
+    client = get_client_or_404(db, client_id, current_user); client.is_active = False
     db.add(AuditLog(user_id=current_user.id, action="clients.deactivate", entity="clientes", record_id=str(client.id), ip_address=request.client.host if request.client else None)); db.commit()
 
 
 @router.post("/{client_id}/contacts", response_model=ClientContactResponse, status_code=status.HTTP_201_CREATED)
-def create_contact(client_id: int, payload: ClientContactCreate, db: Session = Depends(get_db), _: User = Depends(require_permissions("clients.manage"))):
-    client = get_client_or_404(db, client_id)
+def create_contact(client_id: int, payload: ClientContactCreate, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("clients.manage"))):
+    client = get_client_or_404(db, client_id, current_user)
     if payload.is_primary:
         for current in client.contacts: current.is_primary = False
     contact = ClientContact(client_id=client.id, **payload.model_dump())
@@ -93,8 +94,8 @@ def create_contact(client_id: int, payload: ClientContactCreate, db: Session = D
 
 
 @router.patch("/{client_id}/contacts/{contact_id}", response_model=ClientContactResponse)
-def update_contact(client_id: int, contact_id: int, payload: ClientContactUpdate, db: Session = Depends(get_db), _: User = Depends(require_permissions("clients.manage"))):
-    client = get_client_or_404(db, client_id)
+def update_contact(client_id: int, contact_id: int, payload: ClientContactUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("clients.manage"))):
+    client = get_client_or_404(db, client_id, current_user)
     contact = next((item for item in client.contacts if item.id == contact_id), None)
     if contact is None: raise HTTPException(status_code=404, detail="Contato não encontrado")
     data = payload.model_dump(exclude_unset=True)
@@ -106,8 +107,8 @@ def update_contact(client_id: int, contact_id: int, payload: ClientContactUpdate
 
 
 @router.delete("/{client_id}/contacts/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
-def deactivate_contact(client_id: int, contact_id: int, db: Session = Depends(get_db), _: User = Depends(require_permissions("clients.manage"))):
-    client = get_client_or_404(db, client_id)
+def deactivate_contact(client_id: int, contact_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("clients.manage"))):
+    client = get_client_or_404(db, client_id, current_user)
     contact = next((item for item in client.contacts if item.id == contact_id), None)
     if contact is None: raise HTTPException(status_code=404, detail="Contato não encontrado")
     contact.is_active = False; contact.is_primary = False; db.commit()

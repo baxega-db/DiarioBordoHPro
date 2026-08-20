@@ -1,4 +1,4 @@
-import type { Client, ClientContact, Diary, Project, Task, TaskComment, TaskStep, Tokens, User } from '../types'
+import type { Client, ClientContact, Diary, Project, Task, TaskComment, TaskStep, Tokens, User, UserSummary } from '../types'
 
 const API_URL = import.meta.env.VITE_API_URL || '/api/v1'
 const TOKEN_KEY = 'diario_bordo_tokens'
@@ -111,8 +111,16 @@ export async function logout() {
 export const listTasks = () => requestJson<Task[]>('/tasks')
 export const listClients = () => requestJson<Client[]>('/clients')
 export const listProjects = () => requestJson<Project[]>('/projects')
-export const listUserOptions = () => requestJson<User[]>('/users/options')
+export const listUserOptions = () => requestJson<UserSummary[]>('/users/options')
+export const listUsers = () => requestJson<User[]>('/users')
 export const listDiaries = () => requestJson<Diary[]>('/diaries')
+
+export type UserPayload = {
+  name: string; email: string; password?: string; role_codes: ('administrador' | 'implantador')[]
+  client_ids: number[]; project_ids: number[]; is_active?: boolean
+}
+export const createUser = (payload: UserPayload & { password: string }) => requestJson<User>('/users', { method: 'POST', body: JSON.stringify(payload) })
+export const updateUser = (userId: number, payload: Partial<UserPayload>) => requestJson<User>(`/users/${userId}`, { method: 'PATCH', body: JSON.stringify(payload) })
 
 export type ClientPayload = Omit<Client, 'id' | 'is_active' | 'contacts' | 'project_count' | 'open_task_count'>
 export const createClient = (payload: string | Partial<ClientPayload>) => requestJson<Client>('/clients', {

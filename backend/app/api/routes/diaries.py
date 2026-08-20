@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_permissions
+from app.api.deps import can_access_project, require_permissions, scope_projects
 from app.db.session import get_db
 from app.models.identity import AuditLog, User
 from app.models.operations import Diary, DiaryActivity, Project, Task
@@ -15,16 +15,16 @@ VALID_STATUSES = {"rascunho", "finalizado"}
 VALID_TYPES = {"presencial", "remoto", "reuniao_interna", "treinamento"}
 
 
-def get_diary_or_404(db: Session, diary_id: int) -> Diary:
+def get_diary_or_404(db: Session, diary_id: int, current_user: User) -> Diary:
     diary = db.scalar(select(Diary).where(Diary.id == diary_id).execution_options(populate_existing=True))
-    if diary is None:
+    if diary is None or not can_access_project(db, current_user, diary.project_id):
         raise HTTPException(status_code=404, detail="Diário de bordo não encontrado")
     return diary
 
 
-def validate_project(db: Session, project_id: int) -> Project:
+def validate_project(db: Session, project_id: int, current_user: User) -> Project:
     project = db.get(Project, project_id)
-    if project is None or not project.is_active:
+    if project is None or not project.is_active or not can_access_project(db, current_user, project_id):
         raise HTTPException(status_code=422, detail="Projeto inválido")
     return project
 
@@ -62,9 +62,10 @@ def audit(db: Session, request: Request, user: User, action: str, diary: Diary, 
 def list_diaries(
     client_id: int | None = None, project_id: int | None = None, diary_status: str | None = None,
     service_type: str | None = None, db: Session = Depends(get_db),
-    _: User = Depends(require_permissions("diaries.read")),
+    current_user: User = Depends(require_permissions("diaries.read")),
 ):
-    query = select(Diary).join(Project).order_by(Diary.service_date.desc(), Diary.id.desc())
+    accessible_project_ids = scope_projects(select(Project.id), current_user)
+    query = select(Diary).join(Project).where(Diary.project_id.in_(accessible_project_ids)).order_by(Diary.service_date.desc(), Diary.id.desc())
     if client_id is not None:
         query = query.where(Project.client_id == client_id)
     if project_id is not None:
@@ -81,8 +82,8 @@ def list_diaries(
 
 
 @router.get("/{diary_id}", response_model=DiaryResponse)
-def get_diary(diary_id: int, db: Session = Depends(get_db), _: User = Depends(require_permissions("diaries.read"))):
-    return get_diary_or_404(db, diary_id)
+def get_diary(diary_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permissions("diaries.read"))):
+    return get_diary_or_404(db, diary_id, current_user)
 
 
 @router.post("", response_model=DiaryResponse, status_code=status.HTTP_201_CREATED)
@@ -90,7 +91,7 @@ def create_diary(
     payload: DiaryCreate, request: Request, db: Session = Depends(get_db),
     current_user: User = Depends(require_permissions("diaries.create")),
 ):
-    validate_project(db, payload.project_id)
+    validate_project(db, payload.project_id, current_user)
     validate_times(payload.start_time, payload.end_time)
     diary = Diary(
         project_id=payload.project_id, created_by_id=current_user.id, service_date=payload.service_date,
@@ -104,7 +105,7 @@ def create_diary(
     audit(db, request, current_user, "diaries.create", diary, {"project_id": diary.project_id, "status": diary.status})
     diary_id = diary.id
     db.commit()
-    return get_diary_or_404(db, diary_id)
+    return get_diary_or_404(db, diary_id, current_user)
 
 
 @router.patch("/{diary_id}", response_model=DiaryResponse)
@@ -112,14 +113,14 @@ def update_diary(
     diary_id: int, payload: DiaryUpdate, request: Request, db: Session = Depends(get_db),
     current_user: User = Depends(require_permissions("diaries.update")),
 ):
-    diary = get_diary_or_404(db, diary_id)
+    diary = get_diary_or_404(db, diary_id, current_user)
     if diary.status == "finalizado":
         raise HTTPException(status_code=409, detail="Reabra o diário antes de alterá-lo")
     fields = payload.model_fields_set
     data = payload.model_dump(exclude={"participant_ids", "task_ids", "activities"}, exclude_unset=True)
     target_project_id = payload.project_id if "project_id" in fields and payload.project_id is not None else diary.project_id
     if "project_id" in fields:
-        validate_project(db, target_project_id)
+        validate_project(db, target_project_id, current_user)
     effective_start = payload.start_time if "start_time" in fields else diary.start_time
     effective_end = payload.end_time if "end_time" in fields else diary.end_time
     validate_times(effective_start, effective_end)
@@ -135,7 +136,7 @@ def update_diary(
         diary.activities = [DiaryActivity(title=item.title.strip(), description=item.description, position=index) for index, item in enumerate(payload.activities or [])]
     audit(db, request, current_user, "diaries.update", diary, {key: str(value) if value is not None else None for key, value in payload.model_dump(exclude_unset=True).items()})
     db.commit()
-    return get_diary_or_404(db, diary.id)
+    return get_diary_or_404(db, diary.id, current_user)
 
 
 @router.post("/{diary_id}/finalize", response_model=DiaryResponse)
@@ -143,7 +144,7 @@ def finalize_diary(
     diary_id: int, request: Request, db: Session = Depends(get_db),
     current_user: User = Depends(require_permissions("diaries.finalize")),
 ):
-    diary = get_diary_or_404(db, diary_id)
+    diary = get_diary_or_404(db, diary_id, current_user)
     if diary.status == "finalizado":
         return diary
     if not diary.activities:
@@ -154,7 +155,7 @@ def finalize_diary(
     diary.finalized_at = datetime.now(UTC)
     audit(db, request, current_user, "diaries.finalize", diary, {"status": diary.status})
     db.commit()
-    return get_diary_or_404(db, diary.id)
+    return get_diary_or_404(db, diary.id, current_user)
 
 
 @router.post("/{diary_id}/reopen", response_model=DiaryResponse)
@@ -162,9 +163,9 @@ def reopen_diary(
     diary_id: int, request: Request, db: Session = Depends(get_db),
     current_user: User = Depends(require_permissions("diaries.reopen")),
 ):
-    diary = get_diary_or_404(db, diary_id)
+    diary = get_diary_or_404(db, diary_id, current_user)
     diary.status = "rascunho"
     diary.finalized_at = None
     audit(db, request, current_user, "diaries.reopen", diary, {"status": diary.status})
     db.commit()
-    return get_diary_or_404(db, diary.id)
+    return get_diary_or_404(db, diary.id, current_user)

@@ -29,6 +29,9 @@ Sistema web interno para centralizar atendimentos, atividades e tarefas do Depar
 - Vínculo das tarefas tratadas no atendimento, mantendo responsável e situação atual visíveis;
 - Fluxo de rascunho e finalização, com bloqueio de edição do registro finalizado;
 - Reabertura controlada para coordenadores e administradores, com auditoria das alterações.
+- Cadastro administrativo de usuários com os perfis Administrador e Implantador;
+- Acesso total para administradores e carteira restrita de clientes e projetos para implantadores;
+- Propagação automática do escopo de acesso para tarefas, anexos e diários relacionados.
 
 ## Execução
 

@@ -47,6 +47,7 @@ class Client(Base):
     updated_at: Mapped[datetime] = mapped_column("atualizado_em", DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     projects: Mapped[list["Project"]] = relationship(back_populates="client", lazy="selectin")
     contacts: Mapped[list["ClientContact"]] = relationship(back_populates="client", cascade="all, delete-orphan", order_by="ClientContact.name", lazy="selectin")
+    assigned_users: Mapped[list[User]] = relationship(secondary="usuarios_clientes", back_populates="assigned_clients", lazy="selectin")
 
 
 class ClientContact(Base):
@@ -83,6 +84,7 @@ class Project(Base):
     coordinator: Mapped[User | None] = relationship(foreign_keys=[coordinator_id], lazy="joined")
     tasks: Mapped[list["Task"]] = relationship(back_populates="project", lazy="selectin")
     diaries: Mapped[list["Diary"]] = relationship(back_populates="project", lazy="selectin")
+    assigned_users: Mapped[list[User]] = relationship(secondary="usuarios_projetos", back_populates="assigned_projects", lazy="selectin")
 
 
 class Task(Base):

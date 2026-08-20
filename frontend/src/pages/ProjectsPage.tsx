@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Building2, Calendar, CheckCircle2, ClipboardList, FolderKanban, Pencil, Plus, Search, Trash2, UserRound, X } from 'lucide-react'
 import { createProject, deactivateProject, listClients, listProjects, listUserOptions, updateProject } from '../services/api'
-import type { Client, Project, User } from '../types'
+import type { Client, Project, UserSummary } from '../types'
 
 const labels: Record<string, string> = { planejamento: 'Planejamento', em_andamento: 'Em andamento', pausado: 'Pausado', concluido: 'Concluído', cancelado: 'Cancelado' }
 const emptyForm = { client_id: '', coordinator_id: '', internal_code: '', name: '', description: '', status: 'planejamento', start_date: '', expected_end_date: '', notes: '' }
@@ -9,7 +9,7 @@ const emptyForm = { client_id: '', coordinator_id: '', internal_code: '', name: 
 export function ProjectsPage({ onOpenClients }: { onOpenClients: () => void }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
-  const [users, setUsers] = useState<User[]>([])
+  const [users, setUsers] = useState<UserSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')

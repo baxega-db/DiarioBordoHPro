@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, BookOpenCheck, CheckCircle2, Clock3, FileCheck2, MapPin, Monitor, Pencil, Plus, RotateCcw, Search, UsersRound, X } from 'lucide-react'
 import { createDiary, finalizeDiary, listClients, listDiaries, listProjects, listTasks, listUserOptions, reopenDiary, updateDiary } from '../services/api'
-import type { Client, Diary, Project, Task, User } from '../types'
+import type { Client, Diary, Project, Task, User, UserSummary } from '../types'
 
 const typeLabels: Record<string, string> = {
   presencial: 'Visita presencial', remoto: 'Atendimento remoto', reuniao_interna: 'Reunião interna', treinamento: 'Treinamento de usuários',
@@ -20,7 +20,7 @@ export function DiariesPage({ currentUser }: { currentUser: User }) {
   const [clients, setClients] = useState<Client[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
-  const [users, setUsers] = useState<User[]>([])
+  const [users, setUsers] = useState<UserSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')

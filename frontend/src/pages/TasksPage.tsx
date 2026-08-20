@@ -4,7 +4,7 @@ import {
   addTaskComment, addTaskStep, createClient, createProject, createTask, downloadTaskAttachment, listClients, listProjects,
   listTasks, listUserOptions, updateTask, updateTaskStep, uploadTaskAttachment,
 } from '../services/api'
-import type { Client, Project, Task, User } from '../types'
+import type { Client, Project, Task, UserSummary } from '../types'
 
 const statusLabels: Record<string, string> = {
   aberta: 'Aberta', em_andamento: 'Em andamento', aguardando: 'Aguardando', bloqueada: 'Bloqueada', concluida: 'Concluída', cancelada: 'Cancelada',
@@ -20,7 +20,7 @@ export function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [projects, setProjects] = useState<Project[]>([])
-  const [users, setUsers] = useState<User[]>([])
+  const [users, setUsers] = useState<UserSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')

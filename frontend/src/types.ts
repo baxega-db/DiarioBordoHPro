@@ -11,7 +11,11 @@ export type User = {
   must_change_password: boolean
   last_login_at: string | null
   roles: Role[]
+  assigned_clients: AssignmentSummary[]
+  assigned_projects: AssignmentSummary[]
 }
+
+export type AssignmentSummary = { id: number; name: string }
 
 export type Tokens = {
   access_token: string

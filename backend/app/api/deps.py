@@ -3,12 +3,13 @@ from collections.abc import Callable
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_token
 from app.db.session import get_db
 from app.models.identity import User
+from app.models.operations import Client, Project
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -43,3 +44,29 @@ def require_permissions(*permission_codes: str) -> Callable:
         return current_user
     return dependency
 
+
+def scope_clients(query, current_user: User):
+    if not current_user.is_implantador:
+        return query
+    project_client_ids = select(Project.client_id).where(or_(
+        Project.coordinator_id == current_user.id,
+        Project.assigned_users.any(User.id == current_user.id),
+    ))
+    return query.where(or_(
+        Client.assigned_users.any(User.id == current_user.id),
+        Client.id.in_(project_client_ids),
+    ))
+
+
+def scope_projects(query, current_user: User):
+    if not current_user.is_implantador:
+        return query
+    return query.where(or_(
+        Project.coordinator_id == current_user.id,
+        Project.assigned_users.any(User.id == current_user.id),
+        Project.client.has(Client.assigned_users.any(User.id == current_user.id)),
+    ))
+
+
+def can_access_project(db: Session, current_user: User, project_id: int) -> bool:
+    return db.scalar(scope_projects(select(Project.id).where(Project.id == project_id), current_user)) is not None
